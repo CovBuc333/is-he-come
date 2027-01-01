@@ -86,6 +86,13 @@ svg.ch polyline{filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
 .nav button.tab{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 3px 8px rgba(0,0,0,.06);padding:9px 10px;margin:0;font-weight:700;font-size:13.5px;cursor:pointer;transition:transform .1s}
 .nav button.tab:active{transform:scale(.96)}
 .nav button.tab.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent;box-shadow:0 3px 10px color-mix(in srgb,var(--acc) 40%,transparent)}
+.sw{display:flex;gap:8px;margin-bottom:8px}
+.sw button{flex:1;background:var(--card);color:var(--fg);border:1px solid var(--line);box-shadow:none;min-height:42px}
+.sw button.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent}
+#pt.gap{touch-action:pan-y}
+#pt .gn{fill:var(--fg);font-size:10.5px;font-weight:600;cursor:pointer}#pt .gv{fill:var(--fg);font-size:13px;font-weight:700;cursor:pointer}
+#gl .row{gap:10px;padding:9px 0}#gl .row>div{flex:1;min-width:0}#gl .l{font-size:12.5px}#gl b{font-size:19px;white-space:nowrap}
+#gl .up{color:#1c8a45}#gl .dn{color:#c4453a}
 </style></head><body>
 <a class="back" href="./">← Home</a>
 <h1>Is he come conference league</h1>
@@ -99,9 +106,14 @@ svg.ch polyline{filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
 
 <h2>League position</h2>
 <svg class="ch" id="rk" role="img" aria-label="League position race chart"></svg>
-<h2 style="display:flex;justify-content:space-between;align-items:center">Total points<button id="fcb" style="font-size:12px;padding:5px 10px;text-transform:none;letter-spacing:0">Forecast finish</button></h2>
-<svg class="ch" id="pt" role="img" aria-label="Total points over gameweeks"></svg>
+<h2><span id="pth">Points behind the leader</span><button id="fcb" style="font-size:12px;padding:5px 10px;text-transform:none;letter-spacing:0">Forecast finish</button></h2>
+<div class="sw"><button id="mg" class="on" aria-pressed="true">Gap to leader</button><button id="mt" aria-pressed="false">Total points</button></div>
+<svg class="ch" id="pt" role="img" aria-label="Points behind the leader over gameweeks"></svg>
+<div class="sub" id="ptn" style="margin-top:6px">The leader runs along the top. The lower the line, the further behind. Tap or drag on the chart to pick a gameweek.</div>
 <div id="fcl"></div>
+
+<h2>Gap between each place</h2>
+<div class="k" id="gl"></div>
 
 <h2>Key metrics</h2>
 <div class="grid" id="kpi"></div>
@@ -205,6 +217,44 @@ function drawPts2(gw,f){
  if(!fc){fl.innerHTML='';return}
  const o=names.map((_,i)=>i).sort((a,b)=>fin[b]-fin[a]);
  fl.innerHTML=`<div class='k' style='margin-top:8px'><div class='l' style='display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px'>Projected GW38 finish based on <button data-fb='5' style='font-size:11px;padding:3px 8px;${fb?'':'background:var(--bg);color:var(--fg);border:1px solid var(--line)'}'>Last 5 GWs</button><button data-fb='0' style='font-size:11px;padding:3px 8px;${fb?'background:var(--bg);color:var(--fg);border:1px solid var(--line)':''}'>Season avg</button></div>`+o.map((i,r)=>`<div class='n' style='display:flex;gap:6px;padding:3px 0'><b style='width:16px'>${r+1}</b><span class='dot' style='background:${col(i)};margin:4px 0 0'></span><span style='flex:1;overflow:hidden;text-overflow:ellipsis'>${esc(names[i])}</span><span style='color:var(--mut);font-size:11.5px'>${rate[i].toFixed(1)}/GW</span><b style='min-width:62px;text-align:right'>${Math.round(fin[i])} pts</b></div>`).join('')+`<div class='l' style='margin-top:6px'>Straight line using each team's ${fb?'last '+fb+' GWs':'season'} average points per GW. Ignores chips, double gameweeks and form swings.</div></div>`}
+// Points behind the leader: the leader is the top line, so small gaps stay readable
+let gm=true;
+const GL=34,GR=104,GW=380;
+function drawGap(gw,f){
+ const T=18,B=24,H=300,ids=names.map((_,i)=>i);
+ const at=(i,k,f)=>tot[i][k]+(f?(tot[i][k+1]-tot[i][k])*f:0),gap=(i,k,f)=>Math.max(...ids.map(j=>at(j,k,f)))-at(i,k,f);
+ let mx=1;for(let k=0;k<G;k++)for(const i of ids)mx=Math.max(mx,gap(i,k,0));
+ const st=[5,10,25,50,100,200,500].find(v=>mx/v<=6)||1000,top=Math.ceil(mx/st)*st;
+ const x=k=>GL+(GW-GL-GR)*k/(G-1),y=v=>T+(H-T-B)*v/top;let h='';
+ for(let v=0;v<=top;v+=st)h+=`<text x='${GL-6}' y='${y(v)+3.5}' text-anchor='end' class='ax'>${v?'−'+v:'1st'}</text><line x1='${GL}' x2='${GW-GR}' y1='${y(v)}' y2='${y(v)}' stroke='var(--line)' stroke-width='.5'/>`;
+ const xs=Math.ceil(G/7);for(let k=0;k<G;k+=xs)h+=`<text x='${x(k)}' y='${H-7}' text-anchor='middle' class='ax'>${k+1}</text>`;
+ const end=ids.map(i=>({i,v:gap(i,gw,f)})).map(o=>({...o,y:y(o.v)})).sort((a,b)=>a.y-b.y||ranks[gw][a.i]-ranks[gw][b.i]);
+ // Spread the labels out so close teams do not overlap
+ const sp=Math.min(29,(H-T-B)/(N-1)),two=sp>=27;
+ end.forEach((o,j)=>o.ly=j?Math.max(o.y,end[j-1].ly+sp):o.y);
+ let lim=H-B;for(let j=N-1;j>=0;j--){end[j].ly=Math.min(end[j].ly,lim);lim=end[j].ly-sp}
+ const hx=x(gw+f),ord=end.slice().reverse();if(hl>=0)ord.push(ord.splice(ord.findIndex(o=>o.i===hl),1)[0]);
+ ord.forEach(o=>{const i=o.i,c=col(i),p=[];for(let k=0;k<=gw;k++)p.push([x(k),y(gap(i,k,0))]);if(f>0)p.push([hx,o.y]);
+  const n=Math.round(o.v),vt=n?'−'+n:'Leader',lx=GW-GR+12;
+  h+=`<g data-i='${i}' opacity='${hl<0||hl===i?1:.2}'><polyline fill='none' stroke='${c}' stroke-width='${hl===i?4:2.2}' stroke-linejoin='round' stroke-linecap='round' points='${p.map(q=>q.join(',')).join(' ')}'/><circle cx='${hx}' cy='${o.y}' r='${hl===i?5:3.8}' fill='${c}'/><line x1='${hx+5}' y1='${o.y}' x2='${lx-3}' y2='${o.ly}' stroke='${c}' stroke-dasharray='2 2'/>`+(two?`<text class='gn' x='${lx}' y='${o.ly-1}'>${esc(names[i].slice(0,15))}</text><text class='gv' x='${lx}' y='${o.ly+12}'>${vt}</text>`:`<text class='gn' x='${lx}' y='${o.ly+3.5}'>${esc(names[i].slice(0,9))} ${vt}</text>`)+`</g>`});
+ const s=$('#pt');s.setAttribute('viewBox',`0 0 ${GW} ${H}`);s.innerHTML=h;$('#fcl').innerHTML=''}
+function gapList(k){
+ const o=names.map((_,i)=>i).sort((a,b)=>ranks[k][a]-ranks[k][b]),nth=p=>(p+1)+(['st','nd','rd'][p]||'th'),who=i=>`<span class='dot' style='background:${col(i)};margin-right:4px'></span>${esc(names[i])}`;
+ $('#gl').innerHTML=o.slice(1).map((b,p)=>{const a=o[p],now=tot[a][k]-tot[b][k];let c='',m='First gameweek';
+  if(k){const was=tot[a][k-1]-tot[b][k-1],d=now-was;
+   if(was<0)m=esc(names[a])+' overtook this week';else if(d<0){c='up';m=-d+' closer than last week'}else if(d>0){c='dn';m=d+' further apart than last week'}else m='Same as last week'}
+  return `<div class='row'><div>${nth(p)} to ${nth(p+1)}<div class='l'>${who(a)} · ${who(b)}</div><div class='l ${c}'>${m}</div></div><b>${now} ${now===1?'pt':'pts'}</b></div>`}).join('')}
+function setMode(g){gm=g;$('#mg').classList.toggle('on',g);$('#mt').classList.toggle('on',!g);$('#mg').setAttribute('aria-pressed',g);$('#mt').setAttribute('aria-pressed',!g);
+ $('#pth').textContent=g?'Points behind the leader':'Total points';$('#fcb').style.display=$('#ptn').style.display='';$(g?'#fcb':'#ptn').style.display='none';
+ $('#pt').classList.toggle('gap',g);$('#pt').setAttribute('aria-label',(g?'Points behind the leader':'Total points')+' over gameweeks')}
+$('#mg').onclick=()=>{setMode(true);draw()};$('#mt').onclick=()=>{setMode(false);draw()};setMode(true);
+let drag=false;
+const pickGw=e=>{const r=$('#pt').getBoundingClientRect(),u=(e.clientX-r.left)/r.width*GW;if(u>GW-GR+8)return;
+ playing=false;t=Math.max(0,Math.min(G-1,Math.round((u-GL)/(GW-GL-GR)*(G-1))));$('#play').textContent=t>=G-1?'Replay':'Play';draw()};
+// A tap on a line still highlights that team; anywhere else picks the gameweek
+$('#pt').onpointerdown=e=>{drag=gm&&!e.target.closest('[data-i]');if(drag)pickGw(e)};
+$('#pt').onpointermove=e=>{if(drag&&e.buttons)pickGw(e)};
+addEventListener('pointerup',()=>drag=false);addEventListener('pointercancel',()=>drag=false);
 var trn,val,bnk,orn;
 function drawWorld(gw,f){
  const W=380,L=44,R=10,T=10,B=20,H=230,s=$('#wd');
@@ -348,9 +398,9 @@ function stats(cur){
 
 function draw(){
  const gw=Math.max(0,Math.min(Math.floor(t),G-1)),f=gw>=G-1?0:Math.max(0,t-gw),e=f*f*(3-2*f);
- drawRank(gw,f,e);drawPts2(gw,f);
+ drawRank(gw,f,e);gm?drawGap(gw,f):drawPts2(gw,f);
  const cur=Math.min(G-1,Math.round(t));$("#gw").textContent="GW "+(cur+1);
- if(cur!==lastCur||hl!==draw.h){stats(cur);extra(cur);lastCur=cur;draw.h=hl}
+ if(cur!==lastCur||hl!==draw.h){stats(cur);gapList(cur);extra(cur);lastCur=cur;draw.h=hl}
  $("#sl").value=Math.round(t*100)}
 
 function loop(ts){if(!playing)return;t+=Math.max(0,ts-prev)/1000*1.1;prev=ts;
