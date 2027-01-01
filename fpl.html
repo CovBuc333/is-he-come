@@ -196,13 +196,16 @@ let fc=false,fb=5;
 const totAt=(i,p)=>{if(p<=-1)return 0;if(p<0)return tot[i][0]*(p+1);const k=Math.min(Math.floor(p),G-1),fr=p-k;return tot[i][k]+(k+1<G?(tot[i][k+1]-tot[i][k])*fr:0)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fb]');if(b){fb=+b.dataset.fb;draw()}});
 $('#fcb').onclick=()=>{fc=!fc;$('#fcb').textContent=fc?'Hide forecast':'Forecast finish';draw()};
+// Every gameweek on the bottom axis; alternates over two rows once they get too tight for one
+function gwAxis(n,x,b){const two=x(1)-x(0)<12.5;let h='';
+ for(let k=0;k<n;k++)h+=`<text x='${x(k)}' y='${two?(k%2?b:b-9):b-4}' text-anchor='middle' class='ax' style='font-size:9.5px'>${k+1}</text>`;return h}
 function drawPts2(gw,f){
  const K=fc?38:G,W=380,L=36,R=10,T=10,B=20,H=230;
  let top=maxTot;
  if(fc)for(let i=0;i<N;i++)for(let k=0;k<G;k++)top=Math.max(top,Math.ceil(tot[i][k]/(k+1)*38/100)*100);
  const x=k=>L+(W-L-R)*k/(K-1),y=v=>T+(H-T-B)*(1-v/top);let h='';
  for(let j=0;j<=4;j++){const v=top*j/4;h+=`<text x='${L-5}' y='${y(v)+3.5}' text-anchor='end' class='ax'>${Math.round(v)}</text><line x1='${L}' x2='${W-R}' y1='${y(v)}' y2='${y(v)}' stroke='var(--line)' stroke-width='.5'/>`}
- const st=Math.ceil(K/7);for(let k=0;k<K;k+=st)h+=`<text x='${x(k)}' y='${H-5}' text-anchor='middle' class='ax'>${k+1}</text>`;
+ h+=gwAxis(K,x,H-2);
  const ord=names.map((_,i)=>i);if(hl>=0){ord.splice(ord.indexOf(hl),1);ord.push(hl)}
  const fin=[],rate=[];
  ord.forEach(i=>{const p=[];for(let k=0;k<=gw;k++)p.push([x(k),y(tot[i][k])]);
@@ -227,7 +230,7 @@ function drawGap(gw,f){
  const st=[5,10,25,50,100,200,500].find(v=>mx/v<=6)||1000,top=Math.ceil(mx/st)*st;
  const x=k=>GL+(GW-GL-GR)*k/(G-1),y=v=>T+(H-T-B)*v/top;let h='';
  for(let v=0;v<=top;v+=st)h+=`<text x='${GL-6}' y='${y(v)+3.5}' text-anchor='end' class='ax'>${v?'−'+v:'1st'}</text><line x1='${GL}' x2='${GW-GR}' y1='${y(v)}' y2='${y(v)}' stroke='var(--line)' stroke-width='.5'/>`;
- const xs=Math.ceil(G/7);for(let k=0;k<G;k+=xs)h+=`<text x='${x(k)}' y='${H-7}' text-anchor='middle' class='ax'>${k+1}</text>`;
+ h+=gwAxis(G,x,H-3);
  const end=ids.map(i=>({i,v:gap(i,gw,f)})).map(o=>({...o,y:y(o.v)})).sort((a,b)=>a.y-b.y||ranks[gw][a.i]-ranks[gw][b.i]);
  // Spread the labels out so close teams do not overlap
  const sp=Math.min(29,(H-T-B)/(N-1)),two=sp>=27;
@@ -263,7 +266,7 @@ function drawWorld(gw,f){
  const lo=Math.log10(Math.min(...all)*.85),hi=Math.log10(Math.max(...all)*1.15);
  const x=k=>L+(W-L-R)*k/(G-1),y=v=>T+(H-T-B)*((Math.log10(v)-lo)/(hi-lo));let h='';
  [2e5,5e5,1e6,2e6,5e6,1e7].filter(v=>y(v)>=T&&y(v)<=H-B).forEach(v=>{h+=`<text x='${L-5}' y='${y(v)+3.5}' text-anchor='end' class='ax'>${v>=1e6?v/1e6+'m':v/1e3+'k'}</text><line x1='${L}' x2='${W-R}' y1='${y(v)}' y2='${y(v)}' stroke='var(--line)' stroke-width='.5'/>`});
- const st=Math.ceil(G/7);for(let k=0;k<G;k+=st)h+=`<text x='${x(k)}' y='${H-5}' text-anchor='middle' class='ax'>${k+1}</text>`;
+ h+=gwAxis(G,x,H-2);
  h+=`<text x='${L+2}' y='${T+9}' class='ax'>Better</text>`;
  const ord=names.map((_,i)=>i);if(hl>=0){ord.splice(ord.indexOf(hl),1);ord.push(hl)}
  ord.forEach(i=>{const p=[];for(let k=0;k<=gw;k++)p.push([x(k),y(orn[i][k])]);
