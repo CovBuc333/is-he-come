@@ -86,6 +86,7 @@ svg.ch polyline{filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
 .nav button.tab{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 3px 8px rgba(0,0,0,.06);padding:9px 10px;margin:0;font-weight:700;font-size:13.5px;cursor:pointer;transition:transform .1s}
 .nav button.tab:active{transform:scale(.96)}
 .nav button.tab.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent;box-shadow:0 3px 10px color-mix(in srgb,var(--acc) 40%,transparent)}
+.nav{flex-wrap:wrap}.nav button.tab.wide{flex-basis:100%;min-height:44px;background:linear-gradient(135deg,#ffe15a,#f9bf1e);color:#2b2000;border-color:#d99e00;box-shadow:0 3px 10px rgba(249,191,30,.35)}.nav button.tab.wide.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px #f9bf1e}
 .sw{display:flex;gap:8px;margin-bottom:8px}
 .sw button{flex:1;background:var(--card);color:var(--fg);border:1px solid var(--line);box-shadow:none;min-height:42px}
 .sw button.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent}
@@ -100,6 +101,7 @@ svg.ch polyline{filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
 <nav class="nav">
 <div class="grp"><div class="gl">This season</div><div class="row2"><button class="tab on" data-sub="1">League stats</button><button class="tab" data-sub="3">Analytics</button></div></div>
 <div class="grp right"><div class="gl">Past seasons</div><div class="row2"><button class="tab" data-top="h">Hall of fame</button></div></div>
+<button class="tab wide" data-sub="4">Chris' #Shrewd Plan</button>
 </nav>
 <div id="v1">
 <div class="ctl"><button id="play">Play</button><span class="gw" id="gw"></span><input type="range" id="sl" min="0" max="100" value="0" aria-label="Gameweek"></div>
@@ -134,6 +136,7 @@ svg.ch polyline{filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
 </div>
 <div id="v2" style="display:none"><div id="hf"></div></div>
 <div id="v3" style="display:none"><div id="pls"></div></div>
+<div id="v4" style="display:none"></div>
 
 
 
@@ -165,7 +168,7 @@ function load(o){
  ranks=[];for(let k=0;k<G;k++){const ord=names.map((_,i)=>i).sort((a,b)=>tot[b][k]-tot[a][k]);const r=[];ord.forEach((i,p)=>r[i]=p);ranks.push(r)}
  maxTot=Math.ceil(Math.max(...tot.map(a=>a[G-1]))/100)*100;
  maxSc=1;for(let i=0;i<N;i++)for(let k=0;k<G;k++)maxSc=Math.max(maxSc,sc(i,k));
- t=G-1;hl=-1;lastCur=-1;playing=false;$("#play").textContent="Replay";$("#sl").max=(G-1)*100;draw();if(PS)renderPlayers(PS)}
+ t=G-1;hl=-1;lastCur=-1;playing=false;$("#play").textContent="Replay";$("#sl").max=(G-1)*100;draw();if(PS)renderPlayers(PS);if(subT==='4'&&window.shrewdPlan)shrewdPlan()}
 
 function drawRank(gw,f,e){
  const W=380,L=26,R=104,T=16,rh=Math.min(28,420/N),H=T*2+(N-1)*rh;
@@ -297,10 +300,11 @@ let topT='s',subT='1';
 const RK=n=>['\ud83e\udd47','\ud83e\udd48','\ud83e\udd49'][n]||(n+1)+'.';
 function showTab(){
  const v=topT==='h'?'2':subT;
- [1,2,3].forEach(i=>{$('#v'+i).style.display=String(i)===v?'':'none'});
+ [1,2,3,4].forEach(i=>{$('#v'+i).style.display=String(i)===v?'':'none'});
  document.querySelectorAll('[data-top]').forEach(x=>x.classList.toggle('on',x.dataset.top===topT));
  document.querySelectorAll('[data-sub]').forEach(x=>x.classList.toggle('on',topT==='s'&&x.dataset.sub===subT));
- if(v!=='1'){playing=false;$('#play').textContent='Play'}}
+ if(v!=='1'){playing=false;$('#play').textContent='Play'}
+ if(v==='4'&&window.shrewdPlan)shrewdPlan()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-top],[data-sub]');if(!b)return;if(b.dataset.top)topT=b.dataset.top;if(b.dataset.sub){topT='s';subT=b.dataset.sub}showTab()});
 function renderChips(d,cur){
  const T=Object.values(d.teams).sort((a,b)=>names.indexOf(a.manager)-names.indexOf(b.manager));
@@ -424,4 +428,5 @@ fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}
  ks.forEach(k=>o[k]=d[k]);load(o);
  $('#note').textContent='Data up to GW'+G+(up?' · updated '+up:'');
 }).catch(()=>{});
-</script></body></html>
+</script>
+<script src="shrewd-plan.js"></script></body></html>
