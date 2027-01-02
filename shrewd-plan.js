@@ -142,6 +142,7 @@ function strings(){
  for(let i=0;i+1<N.length;i++)if(N[i].parentNode!==N[i+1].parentNode)h+=line(N[i],N[i+1],7);
  s.innerHTML=`<g fill="none" stroke-linecap="round">${h}</g>`}
 
+window.shrewdStrings=strings;
 const nth=n=>n+(['','st','nd','rd'][n]||'th');
 let ready=false;
 window.shrewdPlan=()=>{
@@ -152,4 +153,93 @@ window.shrewdPlan=()=>{
   v.innerHTML='<div class="wall"></div>';new ResizeObserver(strings).observe(v.firstChild)}
  v.onclick=e=>{const b=e.target.closest('[data-ex]');if(b)document.getElementById('ex'+b.dataset.ex).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
  v.firstChild.innerHTML=board();strings()};
+})();
+
+
+// ---------- Movement for the evidence wall: paper gets pinned up, string runs pin to pin, and a pen writes as you scroll.
+// Kept apart from the board itself. Without it, or with reduced motion, the wall is simply all there.
+(()=>{
+const css=`
+.wall .dd{position:absolute;overflow:visible;pointer-events:none;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.wall h3.mk{position:relative}.wall h3 .ul{left:0;bottom:-8px;width:min(190px,70%);height:10px;stroke:#c41e1e;stroke-width:2.6}.wall .sum h3 .ul{left:25%;width:50%}
+.wall .side{width:30px;height:44px;top:38%;right:-33px;stroke:#fff3d2;stroke-width:3.4;opacity:.9}.wall .rt .side{right:auto;left:-33px}
+.wall .rb{position:relative;display:inline-block}.wall .rb .dd{left:-7px;top:-4px;width:calc(100% + 14px);height:calc(100% + 7px);stroke:#c41e1e;stroke-width:2}
+.pa .hid{opacity:0}::highlight(unwritten){color:transparent}
+.pa .fly{animation:pfly .75s cubic-bezier(.2,.8,.3,1) backwards;transform-origin:50% 8px}@keyframes pfly{0%{opacity:0;translate:var(--fx) 120px;rotate:var(--fr);scale:1.35}45%{opacity:1;translate:0 0;rotate:calc(var(--fr)*-.32);scale:1}65%{rotate:calc(var(--fr)*.18)}82%{rotate:calc(var(--fr)*-.08)}to{rotate:0deg}}
+.pa .fly>.pin{animation:pjab .34s .38s cubic-bezier(.4,0,.6,1) backwards}@keyframes pjab{from{opacity:0;scale:3.4;translate:14px -46px}70%{scale:.8;translate:0 0}}
+.pa .ran i.sl{animation:pslap .34s calc(var(--k)*55ms) cubic-bezier(.3,1.5,.5,1) backwards}@keyframes pslap{from{opacity:0;scale:3;rotate:60deg;translate:0 -60px}}
+.pa .slam{animation:pslam .36s cubic-bezier(.5,0,.8,.6) backwards}@keyframes pslam{from{opacity:0;scale:3.2;rotate:24deg}75%{opacity:1;scale:.9}to{scale:1}}
+.pa .thud{animation:pthud .26s}@keyframes pthud{20%{translate:3px 2px}45%{translate:-3px -1px}70%{translate:2px 1px}}
+.pa .tape{animation:ptape .5s cubic-bezier(.2,1.2,.4,1) backwards}@keyframes ptape{from{opacity:0;translate:-60px 30px;rotate:-14deg}}
+.pa mark{background-repeat:no-repeat;background-size:100% 100%}.pa mark.m0{background-size:0 100%}.pa mark.m1{transition:background-size .9s cubic-bezier(.4,0,.3,1)}
+.pa .dr{stroke-dasharray:1 1;stroke-dashoffset:1}.pa .dr.on{animation:pdraw var(--t,.5s) ease-in-out forwards}@keyframes pdraw{to{stroke-dashoffset:0}}
+.pa .str .s0{opacity:0}.pa .str .s1{stroke-dasharray:1 1;animation:pdr2 .6s ease-out backwards}@keyframes pdr2{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}.pa .str .s1:nth-child(3n){stroke-dasharray:3 4;animation:pfd .3s .5s backwards}@keyframes pfd{from{opacity:0}}
+.wall.pa{clip-path:inset(0)}@media(min-width:600px){.wall.pa{clip-path:inset(0 round 14px)}}
+.pen{position:absolute;left:0;top:0;width:54px;height:54px;z-index:7;pointer-events:none;opacity:0;transition:opacity .25s;filter:drop-shadow(5px 8px 3px rgba(30,12,0,.4))}.pen.on{opacity:1}
+.lamp{position:fixed;inset:-12% -40%;z-index:1;pointer-events:none;background:radial-gradient(closest-side,transparent 52%,rgba(20,7,0,.5));transform-origin:50% -60%}
+`;
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,wob=(w,n,a)=>{let d=`M1 ${a}`;for(let i=1;i<=n;i++)d+=`Q${(i-.5)*w/n} ${i%2?a*2.1:-a*.2} ${i*w/n} ${a+(i%3-1)}`;return d};
+const SIDE=['M5 10Q8 1 17 4Q27 9 17 20Q13 24 14 31M14 40v1','M15 3Q13 18 14 30M14 40v1M24 4Q21 18 22 30M21 40v1','M15 22Q12 18 17 17Q24 19 21 27Q14 34 7 26Q3 13 15 9Q29 8 29 24Q27 40 13 41','M4 6Q24 10 20 36M11 29L20 38L27 27','M3 22Q15 6 28 22Q15 37 3 22ZM12 22a4 4 0 1 0 7 0a4 4 0 1 0-7 0','M15 3L19 16L29 18L20 25L24 39L14 30L4 38L8 24L1 16L12 15Z'];
+const dd=(c,box,d,k='')=>`<svg class="dd ${c}" viewBox="${box}" preserveAspectRatio="none" aria-hidden="true"><path ${k} pathLength="1" vector-effect="${c==='side'?'none':'non-scaling-stroke'}" d="${d}"/></svg>`;
+let io=null,mo=null,wall=null,drawn=[],raf=0,ly=0,v=0,run=0,styled=false,t0=0;
+// small scribbles that stay on the wall
+function doodle(){let n=0;
+ wall.querySelectorAll('h3.mk').forEach((h,i)=>h.insertAdjacentHTML('beforeend',dd('ul','0 0 190 10',wob(190,5+i%3,4))));
+ wall.querySelectorAll('.ex:not(.news):not(.graph):not(.sum)').forEach(e=>e.insertAdjacentHTML('beforeend',dd('side','0 0 32 44',SIDE[n++%SIDE.length])));
+ wall.querySelectorAll('.ex .chk').forEach(c=>{const b=c.querySelector('b');if(b&&b.textContent.length<13){b.classList.add('rb');b.insertAdjacentHTML('beforeend',dd('ro2','0 0 100 40','M88 7Q50 -3 16 7Q-4 20 14 33Q50 43 88 33Q106 19 80 5Q62 0 44 3'))}})}
+/* the pen */
+const PEN='<svg class="pen" viewBox="0 0 54 54" aria-hidden="true"><path d="M2 52L8 37L40 5Q45 1 50 6Q54 11 49 15L17 46Z" fill="#c41e1e"/><path d="M8 37L40 5Q43 2 46 3L12 41Z" fill="#ef5a4c"/><path d="M34 11L44 20L49 15Q54 11 50 6Q45 1 40 5Z" fill="#23211e"/><path d="M2 52L8 37L17 46Z" fill="#f1dcae"/><path d="M2 52L4.500 46L8 49.500Z" fill="#23211e"/></svg>';
+let pen=null,pt=0;const put=(x,y)=>{const o=wall.getBoundingClientRect();pen.style.transform=`translate(${(x-o.left).toFixed(1)}px,${(y-o.top-52).toFixed(1)}px)`;pen.classList.add('on');clearTimeout(pt);pt=setTimeout(()=>pen&&pen.classList.remove('on'),450)};
+const tick=(ms,f)=>new Promise(r=>{const s=performance.now(),me=run,g=n=>{if(me!==run||!wall.isConnected)return r();const u=Math.min(1,Math.max(0,(n-s)/ms));f(u);u<1?requestAnimationFrame(g):r()};requestAnimationFrame(g)});
+const nap=ms=>new Promise(r=>setTimeout(r,ms));
+// letters appear in the order they would be written
+// (the words are all in place from the start, just see-through, so nothing shifts as they appear)
+const HL=window.CSS&&CSS.highlights&&window.Highlight?new Highlight():null;if(HL)CSS.highlights.set('unwritten',HL);
+function prep(el){if(!HL)return null;const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),T=[];let n=0;while(w.nextNode()){const t=w.currentNode;if(!t.data.trim()||t.parentElement.closest('svg'))continue;const r=document.createRange();r.selectNodeContents(t);HL.add(r);T.push({t,r,from:n});n+=t.length}return{T,n}}
+const show=C=>C&&C.T.forEach(x=>HL.delete(x.r));
+async function write(C,ms,usePen){if(!C)return;const q=document.createRange();await tick(C.n*ms,u=>{const k=Math.round(u*C.n);for(const x of C.T){const i=k-x.from;if(i<=0)break;if(i>=x.t.length){HL.delete(x.r);continue}x.r.setStart(x.t,i);if(usePen){q.setStart(x.t,i-1);q.setEnd(x.t,i);const r=q.getBoundingClientRect();if(r.width)put(r.right,r.bottom-4+Math.sin(k*1.9)*4)}}});show(C)}
+const draw=(ps,t=.5)=>{ps.forEach((p,i)=>{p.style.setProperty('--t',t+'s');p.style.animationDelay=i*t*.8+'s';p.classList.add('on')});return nap(ps.length*t*800+t*200)};
+const penOn=async(p,ms)=>{const L=p.getTotalLength();await tick(ms,u=>{const a=p.getPointAtLength(L*u),m=p.getScreenCTM();if(m)put(a.x*m.a+a.y*m.c+m.e,a.x*m.b+a.y*m.d+m.f)})};
+const J=new Map();
+function hide(e){const j={};J.set(e,j);e.classList.add('hid');
+ j.h=e.matches('.news,.sum')&&!e.querySelector('h3.mk')?null:[...e.querySelectorAll('h3.mk')].map(prep)[0];j.hd=e.querySelector('.hd')&&prep(e.querySelector('.hd'));
+ j.t=[...e.querySelectorAll('.chk>div,.scr,.tot')].map(prep);if(e.matches('.chalk'))j.t=[prep(e)];
+ j.p=[...e.querySelectorAll('.ul path,.chk svg path,.sum button svg path,.ro2 path,.side path')];if(e.matches('.sum'))j.p=[...e.querySelectorAll('button svg path,.ul path')];j.p.forEach(p=>{p.setAttribute('pathLength',1);p.classList.add('dr')});
+ j.s=[...e.querySelectorAll('.stamp,.rs')];j.s.forEach(x=>x.classList.add('hid'));j.sh=[...e.querySelectorAll('.shot')];j.sh.forEach(x=>x.classList.add('hid'));j.m=[...e.querySelectorAll('mark')];j.m.forEach(x=>x.classList.add('m0'));
+ if(e.matches('.graph')){const g=e.querySelector('div svg,svg[viewBox^="0 0 360"]');j.l=[...g.querySelectorAll('polyline')].reverse().map(l=>[l,l.getAttribute('points')]);j.l.forEach(([l])=>l.setAttribute('points',''));j.e=[...g.querySelectorAll('ellipse,circle,path,text[fill]')];j.e.forEach(x=>x.classList.add('hid'))}
+ if(e.matches('.pol')){j.r=[...e.querySelectorAll('svg circle[stroke],svg path[stroke="#c41e1e"]')];j.r.forEach(p=>{p.setAttribute('pathLength',1);p.classList.add('dr')})}}
+// finish at once: for anything scrolled past before its turn
+function settle(e){const j=J.get(e);if(!j)return;J.delete(e);e.classList.remove('hid');[j.h,j.hd,...j.t].forEach(show);j.p.concat(j.r||[]).forEach(p=>p.classList.remove('dr'));j.s.concat(j.sh,j.e||[]).forEach(x=>x.classList.remove('hid'));j.m.forEach(x=>x.classList.remove('m0'));(j.l||[]).forEach(([l,p])=>l.setAttribute('points',p))}
+async function arrive(e){const j=J.get(e);if(!j)return;J.delete(e);const q=s=>j.p.filter(p=>p.closest(s)),me=run,ok=()=>me===run&&wall.isConnected;
+ e.classList.remove('hid');const right=e.matches('.rt,.pol:last-child,.st:last-child');e.style.setProperty('--fx',(right?90:-90)+'px');e.style.setProperty('--fr',(right?-22:22)+'deg');if(!e.matches('.chalk,.foot')){e.classList.add('fly');await nap(720);e.classList.remove('fly')}if(!ok())return;
+ lay();
+ if(j.r)return void draw(j.r,.7);
+ if(j.hd)write(j.hd,16);
+ if(j.h){await write(j.h,30,true);draw(q('.ul'),.35)}
+ if(e.matches('.sum')){const B=[...e.querySelectorAll('button')];for(const b of B){draw([...b.querySelectorAll('svg path')],.16);await nap(110)}}
+ for(const s of j.sh){s.classList.remove('hid');s.classList.add('tape');await nap(190)}
+ j.m.forEach((m,i)=>{m.classList.add('m1');setTimeout(()=>m.classList.remove('m0'),i*600)});
+ const bx=q('.chk').filter(p=>!p.closest('.ro2'));if(bx.length){penOn(bx[0],380);await draw(bx,.3)}
+ for(const C of j.t)await write(C,e.matches('.chalk')?38:C&&C.n>40?11:30,true);
+ if(!ok())return;
+ const ro=q('.ro2');if(ro.length){penOn(ro[0],420);await draw(ro,.45)}draw(q('.side'),.7);
+ if(j.l){for(const[l,p]of j.l){const P=p.trim().split(/\s+/).map(s=>s.split(',').map(Number)),D=[0];P.forEach((a,i)=>{if(i)D.push(D[i-1]+Math.hypot(a[0]-P[i-1][0],a[1]-P[i-1][1]))});const L=D[D.length-1];
+  await tick(1150,u=>{const d=u*L,o=[P[0]];let i=1;for(;i<P.length&&D[i]<=d;i++)o.push(P[i]);if(i<P.length){const f=(d-D[i-1])/(D[i]-D[i-1]||1);o.push([P[i-1][0]+(P[i][0]-P[i-1][0])*f,P[i-1][1]+(P[i][1]-P[i-1][1])*f])}l.setAttribute('points',o.map(a=>a.join()).join(' '));const z=o[o.length-1],m=l.getScreenCTM();if(m)put(z[0]*m.a+z[1]*m.c+m.e,z[0]*m.b+z[1]*m.d+m.f)});l.setAttribute('points',p)}
+  for(const x of j.e){x.classList.remove('hid');x.classList.add('slam');x.style.transformBox='fill-box';x.style.transformOrigin='50% 50%';await nap(70)}}
+ for(const s of j.s){await nap(120);s.classList.remove('hid');s.classList.add('slam');await nap(270);e.classList.remove('thud');void e.offsetWidth;e.classList.add('thud')}}
+/* string: each length is run out once you have scrolled to its far end */
+function tag(){const P=[...wall.querySelectorAll('.str path')];P.forEach((p,i)=>{const k=Math.floor(i/3);p.setAttribute('class',drawn[k]?'':'s0')})}
+function strung(){if(performance.now()-t0<1150)return;const s=wall.querySelector('.str');if(!s)return;const P=[...s.querySelectorAll('path')],o=wall.getBoundingClientRect().top;for(let i=0;i<P.length;i+=3){const k=i/3;if(drawn[k])continue;const b=P[i+1].getBBox();if(o+b.y+b.height<innerHeight*.8){drawn[k]=1;[0,1,2].forEach(q=>{const p=P[i+q];if(!p)return;if(q<2)p.setAttribute('pathLength',1);p.setAttribute('class','s1');setTimeout(()=>p.isConnected&&p.setAttribute('class','')&0,1200)})}}}
+function lay(){clearTimeout(lay.t);lay.t=setTimeout(()=>{if(wall&&wall.isConnected&&window.shrewdStrings)shrewdStrings()},60)}
+function frame(){raf=0;if(!wall||!wall.isConnected)return;const y=scrollY;v+=((y-ly)-v)*.2;if(Math.abs(y-ly)>innerHeight)v=0;ly=y;if(Math.abs(v)<.15)v=0;strung();if(J.size&&y+innerHeight>document.documentElement.scrollHeight-6)[...J.keys()].forEach((e,i)=>{const r=e.getBoundingClientRect();if(r.bottom<0)settle(e);else if(!e._q){e._q=1;setTimeout(()=>arrive(e),i*250)}});const a=Math.max(-5,Math.min(5,v*.16));
+ const l=document.querySelector('.lamp');if(l)l.style.transform=`rotate(${(a*.9+Math.sin(y/260)*1.6).toFixed(2)}deg)`;wall.querySelectorAll('.shot,.tag').forEach((e,i)=>e.style.rotate=v?(a*(i%2?-.7:.8)).toFixed(2)+'deg':'');if(v)raf=requestAnimationFrame(frame)}
+const kick=()=>{if(!raf&&wall)raf=requestAnimationFrame(frame)};addEventListener('scroll',kick,{passive:true});
+const open0=window.shrewdPlan;
+window.shrewdPlan=()=>{open0();run++;if(io)io.disconnect();if(mo)mo.disconnect();J.clear();if(HL)HL.clear();drawn=[];t0=performance.now();setTimeout(kick,1200);wall=document.querySelector('#v4 .wall');if(!wall||!wall.querySelector('.ex'))return;
+ if(!styled){styled=true;const s=document.createElement('style');s.textContent=css;document.head.append(s)}
+ wall.classList.remove('pa');doodle();if(calm()||!window.IntersectionObserver)return;
+ wall.classList.add('pa');wall.insertAdjacentHTML('beforeend',PEN);pen=wall.querySelector('.pen');document.querySelectorAll('.lamp').forEach(e=>e.remove());const l=document.createElement('div');l.className='lamp';l.setAttribute('aria-hidden','true');wall.append(l);
+ wall.querySelectorAll('.ran i').forEach((e,i)=>{e.style.setProperty('--k',i);e.classList.add('sl')});
+ const E=[...wall.querySelectorAll('.ex,.pol,.tag,.st,.chalk,.foot')];E.forEach(hide);tag();mo=new MutationObserver(tag);mo.observe(wall.querySelector('.str'),{childList:true});
+ io=new IntersectionObserver(L=>{let d=0;L.forEach(x=>{if(x.isIntersecting){io.unobserve(x.target);setTimeout(()=>arrive(x.target),d);d+=150}else if(x.boundingClientRect.bottom<0){io.unobserve(x.target);settle(x.target)}})},{rootMargin:'0px 0px -14% 0px'});E.forEach(e=>io.observe(e));ly=scrollY;kick()};
 })();
